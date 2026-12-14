@@ -114,7 +114,7 @@ def _normalize(item: dict, chain_key: str, today: date, tz: ZoneInfo):
     chain_raw = str(_first(item, "chain", "network", default=chain_key)).lower()
     chain = CHAIN_MAP.get(chain_raw, CHAIN_MAP.get(chain_key, "unknown"))
     price_eth = _first(item, "priceEth", "mintPriceEth")
-    price = "TBA"
+    price = ""
     if price_eth is not None:
         try:
             price = "FREE" if float(price_eth) == 0 else f"{price_eth} ETH"
