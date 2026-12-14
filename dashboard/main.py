@@ -2,6 +2,9 @@ import html
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
+from types import SimpleNamespace
+
+from services.mint_sources import load_external_mints
 
 import pandas as pd
 import streamlit as st
@@ -193,6 +196,26 @@ def run_dashboard():
     with SessionLocal() as s:
         projects = s.scalars(select(Project).order_by(Project.first_seen_at.desc())).all()
         stages = s.scalars(select(MintStage)).all()
+        external_data = load_external_mints()
+        external_stages = []
+        for item in external_data.get("mints", []):
+            try:
+                start_at = datetime.fromisoformat(item["start_at"]) if item.get("start_at") else None
+            except (TypeError, ValueError):
+                start_at = None
+            source_names = ", ".join(x.get("name", "") for x in item.get("sources", [])) or item.get("source", "External")
+            external_project = SimpleNamespace(
+                name=item.get("name", "Unknown project"), chain=item.get("chain", "unknown"),
+                address="", description="", image_url="", x_url="",
+                website_url=item.get("source_url", ""), mint_url="",
+                classification="EXTERNAL LISTING",
+            )
+            external_stages.append(SimpleNamespace(
+                project=external_project, project_id="external:" + item.get("name", "") + ":" + item.get("chain", ""),
+                start_at=start_at, phase=item.get("phase", "UNKNOWN"), price=item.get("price", ""),
+                supply=item.get("supply", ""), status=item.get("status", "UNKNOWN"),
+                confidence=item.get("confidence", "LOW"), source=source_names,
+            ))
         checkpoints = s.scalars(select(ScanCheckpoint)).all()
         runs = s.scalars(select(ScanRun).order_by(ScanRun.started_at.desc()).limit(20)).all()
 
@@ -204,7 +227,7 @@ def run_dashboard():
         selected_phase = phase_col.selectbox("Mint phase", phases)
 
         selected_stages = []
-        for stage in stages:
+        for stage in list(stages) + external_stages:
             start = as_utc(stage.start_at)
             if not start:
                 continue
@@ -225,7 +248,15 @@ def run_dashboard():
         k4.metric("Networks monitored", sum(bool(v.get("rpc")) for v in CHAINS.values()))
 
         st.markdown(f"### {selected_date.strftime('%A, %d %B %Y')}")
-        st.caption(f"Times shown in {TIMEZONE} (GMT+7). Cards are sorted by the nearest mint first. Countdown updates every second.")
+        st.caption(f"Times shown in {TIMEZONE} (GMT+7). Cards combine on-chain records and external calendars, sorted by the nearest mint first.")
+        source_health = external_data.get("health", {})
+        health_cols = st.columns(3)
+        for col, source_name in zip(health_cols, ["Northbound", "Alphabot", "Tessera"]):
+            item = source_health.get(source_name, {})
+            label = f"{source_name}: {item.get('count', 0)} listings" if item.get("ok") else f"{source_name}: unavailable"
+            col.caption(label)
+        if external_data.get("updated_at"):
+            st.caption(f"External calendars last refreshed: {external_data['updated_at']} (UTC).")
         if selected_stages:
             for index in range(0, len(selected_stages), 2):
                 cols = st.columns(2)
