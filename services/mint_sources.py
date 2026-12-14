@@ -111,11 +111,26 @@ def _extract_tessera(soup, url, today):
                 break
             body = _text(parent)
             if len(body) > 35 and len(body) < 1400 and re.search(r"\b(?:Robinhood|Ethereum|Base|BNB|HyperEVM)\b", body, re.I):
-                name_node = parent.find(["h2", "h3", "h4", "strong"])
-                name = _text(name_node) if name_node else ""
+                def valid_name(value):
+                    value = re.sub(r"\\s+", " ", value or "").strip()
+                    if not value or len(value) > 90:
+                        return False
+                    if re.search(r"\\b(?:supply|upcoming|mint|robinhood|ethereum|base|bnb|hyperevm|elysium|free|price|wl|presale|public)\\b", value, re.I):
+                        return False
+                    if re.fullmatch(r"[0-2]?\\d:[0-5]\\d(?::[0-5]\\d)?", value):
+                        return False
+                    if re.fullmatch(r"[0-9,.]+\\s*(?:ETH|BNB|USD|USDC)?", value, re.I):
+                        return False
+                    return True
+
+                name_node = parent.find(["h2", "h3", "h4"])
+                name = _text(name_node) if name_node and valid_name(_text(name_node)) else ""
                 if not name:
-                    lines = [x.strip() for x in parent.get_text("\n", strip=True).splitlines() if x.strip()]
-                    name = next((x for x in lines if len(x) < 80 and not re.search(r"supply|upcoming|mint|robinhood|ethereum|base|bnb", x, re.I)), "")
+                    candidates = parent.find_all(["strong", "b"])
+                    name = next((_text(x) for x in candidates if valid_name(_text(x))), "")
+                if not name:
+                    lines = [x.strip() for x in parent.get_text("\\n", strip=True).splitlines() if x.strip()]
+                    name = next((x for x in lines if valid_name(x)), "")
                 key = (name.lower(), body[:120])
                 if name and key not in seen:
                     seen.add(key)
