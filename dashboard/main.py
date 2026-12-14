@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from sqlalchemy import select
 
 from core.db import SessionLocal
@@ -52,8 +53,9 @@ def project_card(stage, tz, now):
     x_url = safe_url(project.x_url)
     website_url = safe_url(project.website_url)
     image_url = safe_url(project.image_url)
-    time_text = local_start.strftime("%H:%M") if local_start else "Time TBA"
-    date_text = local_start.strftime("%d %b %Y") if local_start else "Date TBA"
+    time_text = local_start.strftime("%H:%M:%S") if local_start else "Time TBA"
+    date_text = local_start.strftime("%A, %d %b %Y") if local_start else "Date TBA"
+    target_ms = int(start.timestamp() * 1000) if start else 0
     description = esc(project.description)
     address = esc(project.address)
     links = []
@@ -69,36 +71,99 @@ def project_card(stage, tz, now):
         if image_url else '<div class="project-image placeholder">NFT</div>'
     )
     confidence_class = "high" if confidence in ("HIGH", "CONFIRMED") else "low"
-    st.markdown(
-        f"""
-        <div class="mint-card">
-          <div class="card-top">
-            {image_html}
-            <div class="project-heading">
-              <div class="project-title">{esc(project.name or "Unknown project")}</div>
-              <div class="project-subtitle">{esc(chain_name)} · {esc(phase)}</div>
-              <div class="status-row"><span class="status-pill">{esc(label)}</span>
-              <span class="confidence-pill {confidence_class}">{esc(confidence)} confidence</span></div>
-            </div>
-            <div class="mint-time"><strong>{esc(time_text)}</strong><span>{esc(date_text)}</span></div>
-          </div>
-          <div class="card-description">{description if description else '<span class="muted">No project description yet.</span>'}</div>
-          <div class="project-stats">
-            <div><span>PRICE</span><strong>{esc(price)}</strong></div>
-            <div><span>SUPPLY</span><strong>{esc(supply)}</strong></div>
-            <div><span>PHASE</span><strong>{esc(phase)}</strong></div>
-            <div><span>NETWORK</span><strong>{esc(chain_name)}</strong></div>
-          </div>
-          <div class="card-bottom">
-            <span class="contract" title="{address}">{address[:10] + "…" + address[-6:] if len(address) > 20 else address}</span>
-            <div class="project-links">{links_html}</div>
-          </div>
-          <div class="source-line">Source: {esc(stage.source or "Not provided")} · {esc(confidence)} · NFT type: {esc(project.classification or "UNKNOWN")}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    countdown_html = (
+        f'<div class="countdown" data-target="{target_ms}"><span class="countdown-value">--d --h --m --s</span><small>TIME UNTIL MINT</small></div>'
+        if start else '<div class="countdown no-time"><span class="countdown-value">TBA</span><small>COUNTDOWN UNAVAILABLE</small></div>'
     )
-
+    card_html = f"""
+    <style>
+      *{{box-sizing:border-box}} body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
+      .mint-card{{border:1px solid rgba(128,128,128,.28);border-radius:16px;padding:16px;margin:3px 0 15px;background:var(--secondary-background-color,#20242b);min-height:350px}}
+      .card-top{{display:flex;gap:13px;align-items:flex-start}}
+      .project-image{{width:72px;height:72px;object-fit:cover;border-radius:12px;flex-shrink:0;background:rgba(128,128,128,.13)}}
+      .placeholder{{display:flex;align-items:center;justify-content:center;font-weight:800;opacity:.45}}
+      .project-heading{{min-width:0;flex:1}}
+      .project-title{{font-size:17px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}}
+      .project-subtitle{{font-size:12px;opacity:.68;margin-top:5px}}
+      .status-row{{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}}
+      .status-pill,.confidence-pill{{font-size:10px;font-weight:750;padding:4px 7px;border-radius:6px;background:rgba(128,128,128,.16)}}
+      .confidence-pill.high{{background:rgba(22,163,74,.13);color:#16a34a}}
+      .confidence-pill.low{{background:rgba(217,119,6,.13);color:#d97706}}
+      .mint-time{{text-align:right;white-space:nowrap}} .mint-time strong{{display:block;font-size:22px;letter-spacing:-.5px}}
+      .mint-time span{{font-size:10px;opacity:.65}}
+      .countdown{{margin:15px 0 12px;padding:12px 14px;border-radius:11px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
+      .countdown-value{{display:block;font-size:25px;font-weight:800;letter-spacing:1px;font-variant-numeric:tabular-nums;color:#22c55e}}
+      .countdown small{{display:block;font-size:9px;letter-spacing:1.5px;opacity:.65;margin-top:4px;font-weight:700}}
+      .countdown.live{{background:rgba(22,163,74,.15)}} .countdown.live .countdown-value{{color:#22c55e}}
+      .countdown.no-time .countdown-value{{color:inherit}}
+      .card-description{{font-size:12px;opacity:.78;margin:10px 0;min-height:28px;line-height:1.45}}
+      .project-stats{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid rgba(128,128,128,.18);border-bottom:1px solid rgba(128,128,128,.18)}}
+      .project-stats span{{display:block;font-size:9px;letter-spacing:.7px;opacity:.6}}
+      .project-stats strong{{display:block;font-size:12px;margin-top:4px;overflow-wrap:anywhere}}
+      .card-bottom{{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:11px}}
+      .contract{{font-family:monospace;font-size:10px;opacity:.65;overflow:hidden;text-overflow:ellipsis}}
+      .project-links{{display:flex;gap:10px;white-space:nowrap;font-size:11px;font-weight:700}}
+      .project-links a{{text-decoration:none;color:inherit}} .project-links .mint-link{{color:#16a34a}}
+      .muted{{opacity:.55}} .source-line{{font-size:9px;opacity:.48;margin-top:9px}}
+      @media(max-width:560px){{.project-stats{{grid-template-columns:repeat(2,minmax(0,1fr))}}.mint-time strong{{font-size:18px}}.project-image{{width:56px;height:56px}}.countdown-value{{font-size:21px}}}}
+    </style>
+    <div class="mint-card">
+      <div class="card-top">
+        {image_html}
+        <div class="project-heading">
+          <div class="project-title">{esc(project.name or "Unknown project")}</div>
+          <div class="project-subtitle">{esc(chain_name)} · {esc(phase)}</div>
+          <div class="status-row"><span class="status-pill">{esc(label)}</span>
+          <span class="confidence-pill {confidence_class}">{esc(confidence)} confidence</span></div>
+        </div>
+        <div class="mint-time"><strong>{esc(time_text)}</strong><span>{esc(date_text)} · GMT+7</span></div>
+      </div>
+      {countdown_html}
+      <div class="card-description">{description if description else '<span class="muted">No project description yet.</span>'}</div>
+      <div class="project-stats">
+        <div><span>PRICE</span><strong>{esc(price)}</strong></div>
+        <div><span>SUPPLY</span><strong>{esc(supply)}</strong></div>
+        <div><span>PHASE</span><strong>{esc(phase)}</strong></div>
+        <div><span>NETWORK</span><strong>{esc(chain_name)}</strong></div>
+      </div>
+      <div class="card-bottom">
+        <span class="contract" title="{address}">{address[:10] + "…" + address[-6:] if len(address) > 20 else address}</span>
+        <div class="project-links">{links_html}</div>
+      </div>
+      <div class="source-line">Source: {esc(stage.source or "Not provided")} · {esc(confidence)} · NFT type: {esc(project.classification or "UNKNOWN")}</div>
+    </div>
+    <script>
+      (() => {{
+        const node = document.querySelector('.countdown[data-target]');
+        if (!node) return;
+        const target = Number(node.dataset.target);
+        const value = node.querySelector('.countdown-value');
+        const pad = n => String(n).padStart(2, '0');
+        const tick = () => {{
+          const diff = target - Date.now();
+          if (diff <= 0) {{
+            const elapsed = Math.abs(diff);
+            const days = Math.floor(elapsed / 86400000);
+            const hours = Math.floor((elapsed % 86400000) / 3600000);
+            const mins = Math.floor((elapsed % 3600000) / 60000);
+            const secs = Math.floor((elapsed % 60000) / 1000);
+            value.textContent = 'LIVE NOW · +' + days + 'd ' + pad(hours) + ':' + pad(mins) + ':' + pad(secs);
+            node.querySelector('small').textContent = 'MINT HAS STARTED';
+            node.classList.add('live');
+            return;
+          }}
+          const days = Math.floor(diff / 86400000);
+          const hours = Math.floor((diff % 86400000) / 3600000);
+          const mins = Math.floor((diff % 3600000) / 60000);
+          const secs = Math.floor((diff % 60000) / 1000);
+          value.textContent = days + 'd ' + pad(hours) + ':' + pad(mins) + ':' + pad(secs);
+        }};
+        tick();
+        setInterval(tick, 1000);
+      }})();
+    </script>
+    """
+    components.html(card_html, height=390, scrolling=False)
 
 def run_dashboard():
     st.set_page_config(page_title="NFT Mint Radar", page_icon="🛰️", layout="wide")
@@ -110,36 +175,11 @@ def run_dashboard():
         .hero-kicker{font-size:11px;letter-spacing:2px;font-weight:700;opacity:.65}
         .hero-title{font-size:34px;font-weight:800;letter-spacing:-1px;margin:5px 0}
         .hero-sub{font-size:14px;opacity:.68}
-        .mint-card{border:1px solid rgba(128,128,128,.28);border-radius:15px;padding:16px;margin:4px 0 14px;background:var(--secondary-background-color);min-height:290px}
-        .card-top{display:flex;gap:13px;align-items:flex-start}
-        .project-image{width:76px;height:76px;object-fit:cover;border-radius:12px;flex-shrink:0;background:rgba(128,128,128,.13)}
-        .placeholder{display:flex;align-items:center;justify-content:center;font-weight:800;opacity:.45}
-        .project-heading{min-width:0;flex:1}
-        .project-title{font-size:18px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}
-        .project-subtitle{font-size:12px;opacity:.68;margin-top:5px}
-        .status-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-        .status-pill,.confidence-pill{font-size:10px;font-weight:750;padding:4px 7px;border-radius:6px;background:rgba(128,128,128,.16)}
-        .confidence-pill.high{background:rgba(22,163,74,.13);color:#16a34a}
-        .confidence-pill.low{background:rgba(217,119,6,.13);color:#d97706}
-        .mint-time{text-align:right;white-space:nowrap}
-        .mint-time strong{display:block;font-size:25px;letter-spacing:-.5px}
-        .mint-time span{font-size:11px;opacity:.65}
-        .card-description{font-size:12px;opacity:.78;margin:14px 0;min-height:30px;line-height:1.5}
-        .project-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:11px 0;border-top:1px solid rgba(128,128,128,.18);border-bottom:1px solid rgba(128,128,128,.18)}
-        .project-stats span{display:block;font-size:9px;letter-spacing:.7px;opacity:.6}
-        .project-stats strong{display:block;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
-        .card-bottom{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:11px}
-        .contract{font-family:monospace;font-size:10px;opacity:.65;overflow:hidden;text-overflow:ellipsis}
-        .project-links{display:flex;gap:10px;white-space:nowrap;font-size:11px;font-weight:700}
-        .project-links a{text-decoration:none}
-        .project-links .mint-link{color:#16a34a}
-        .muted{opacity:.55}
-        .source-line{font-size:9px;opacity:.48;margin-top:10px}
-        @media(max-width:700px){.project-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mint-time strong{font-size:20px}.project-image{width:58px;height:58px}}
+        
         </style>
         <div class="hero">
           <div class="hero-kicker">MULTI-CHAIN NFT MINT CALENDAR</div>
-          <div class="hero-title">Daily Mints</div>
+          <div class="hero-title">Mint Calendar</div>
           <div class="hero-sub">Upcoming NFT drops, mint times, prices and project links — all in one place.</div>
         </div>
         """,
@@ -185,7 +225,7 @@ def run_dashboard():
         k4.metric("Networks monitored", sum(bool(v.get("rpc")) for v in CHAINS.values()))
 
         st.markdown(f"### {selected_date.strftime('%A, %d %B %Y')}")
-        st.caption(f"Times shown in {TIMEZONE} (GMT+7). Projects are ordered by scheduled mint time.")
+        st.caption(f"Times shown in {TIMEZONE} (GMT+7). Cards are sorted by the nearest mint first. Countdown updates every second.")
         if selected_stages:
             for index in range(0, len(selected_stages), 2):
                 cols = st.columns(2)
