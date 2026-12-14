@@ -80,60 +80,59 @@ def project_card(stage, tz, now):
     )
     card_html = f"""
     <style>
-      *{{box-sizing:border-box}} body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
-      .mint-card{{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:11px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:350px}}
-      .card-top{{display:flex;gap:13px;align-items:flex-start}}
-      .project-image{{width:48px;height:48px;object-fit:cover;border-radius:9px;flex-shrink:0;background:rgba(128,128,128,.13)}}
-      .placeholder{{display:flex;align-items:center;justify-content:center;font-weight:800;opacity:.45}}
-      .project-heading{{min-width:0;flex:1}}
-      .project-title{{font-size:17px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}}
-      .project-subtitle{{font-size:12px;opacity:.68;margin-top:5px}}
-      .status-row{{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}}
-      .status-pill,.confidence-pill{{font-size:10px;font-weight:750;padding:4px 7px;border-radius:6px;background:rgba(128,128,128,.16)}}
+      *{{box-sizing:border-box}}
+      body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
+      .mint-card{{border:1px solid rgba(128,128,128,.27);border-radius:12px;padding:12px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:285px;display:flex;flex-direction:column;gap:9px}}
+      .card-head{{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(128,128,128,.18)}}
+      .project-title{{font-size:15px;font-weight:750;line-height:1.25;overflow-wrap:anywhere;min-width:0}}
+      .project-subtitle{{font-size:10px;opacity:.68;margin-top:4px}}
+      .mint-time{{text-align:right;white-space:nowrap;flex-shrink:0}}
+      .mint-time strong{{display:block;font-size:18px;letter-spacing:-.4px}}
+      .mint-time span{{font-size:9px;opacity:.62}}
+      .status-row{{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}}
+      .status-pill,.confidence-pill{{font-size:9px;font-weight:750;padding:3px 6px;border-radius:5px;background:rgba(128,128,128,.16)}}
       .confidence-pill.high{{background:rgba(22,163,74,.13);color:#16a34a}}
       .confidence-pill.low{{background:rgba(217,119,6,.13);color:#d97706}}
-      .mint-time{{text-align:right;white-space:nowrap}} .mint-time strong{{display:block;font-size:16px;letter-spacing:-.5px}}
-      .mint-time span{{font-size:10px;opacity:.65}}
-      .countdown{{margin:15px 0 12px;padding:12px 14px;border-radius:11px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
-      .countdown-value{{display:block;font-size:17px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:#22c55e}}
-      .countdown small{{display:block;font-size:9px;letter-spacing:1.5px;opacity:.65;margin-top:4px;font-weight:700}}
-      .countdown.live{{background:rgba(22,163,74,.15)}} .countdown.live .countdown-value{{color:#22c55e}}
+      .countdown{{padding:9px 7px;border-radius:8px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
+      .countdown-value{{display:block;font-size:19px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:#22c55e;white-space:nowrap}}
+      .countdown small{{display:block;font-size:8px;letter-spacing:1px;opacity:.65;margin-top:3px;font-weight:700}}
+      .countdown.live{{background:rgba(22,163,74,.15)}}
       .countdown.no-time .countdown-value{{color:inherit}}
-      .card-description{{font-size:12px;opacity:.78;margin:10px 0;min-height:28px;line-height:1.45}}
-      .project-stats{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px 0;border-top:1px solid rgba(128,128,128,.18);border-bottom:1px solid rgba(128,128,128,.18)}}
-      .project-stats span{{display:block;font-size:9px;letter-spacing:.7px;opacity:.6}}
-      .project-stats strong{{display:block;font-size:12px;margin-top:4px;overflow-wrap:anywhere}}
-      .card-bottom{{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:11px}}
-      .contract{{font-family:monospace;font-size:10px;opacity:.65;overflow:hidden;text-overflow:ellipsis}}
-      .project-links{{display:flex;gap:10px;white-space:nowrap;font-size:11px;font-weight:700}}
-      .project-links a{{text-decoration:none;color:inherit}} .project-links .mint-link{{color:#16a34a}}
-      .muted{{opacity:.55}} .source-line{{font-size:9px;opacity:.48;margin-top:9px}}
-      @media(max-width:560px){{.project-stats{{grid-template-columns:repeat(2,minmax(0,1fr))}}.mint-time strong{{font-size:18px}}.project-image{{width:56px;height:56px}}.countdown-value{{font-size:21px}}}}
+      .project-stats{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:3px 0}}
+      .project-stats span{{display:block;font-size:9px;letter-spacing:.6px;opacity:.58;text-transform:uppercase}}
+      .project-stats strong{{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}}
+      .card-description{{font-size:10px;opacity:.72;line-height:1.4;max-height:42px;overflow:hidden}}
+      .card-bottom{{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;padding-top:8px;border-top:1px solid rgba(128,128,128,.18)}}
+      .project-links{{display:flex;gap:10px;white-space:nowrap;font-size:10px;font-weight:750}}
+      .project-links a{{text-decoration:none;color:inherit}}
+      .project-links .mint-link{{color:#16a34a}}
+      .contract{{font-family:monospace;font-size:9px;opacity:.6;overflow:hidden;text-overflow:ellipsis}}
+      .muted{{opacity:.55}}
+      .source-line{{font-size:8px;opacity:.45;margin-top:-5px}}
+      @media(max-width:900px){{.mint-card{{min-height:260px}}.project-title{{font-size:14px}}.mint-time strong{{font-size:16px}}.countdown-value{{font-size:16px}}}}
     </style>
     <div class="mint-card">
-      <div class="card-top">
-        {image_html}
-        <div class="project-heading">
+      <div class="card-head">
+        <div style="min-width:0;flex:1">
           <div class="project-title">{esc(project.name or "Unknown project")}</div>
           <div class="project-subtitle">{esc(chain_name)} · {esc(phase)}</div>
-          <div class="status-row"><span class="status-pill">{esc(label)}</span>
-          <span class="confidence-pill {confidence_class}">{esc(confidence)} confidence</span></div>
+          <div class="status-row"><span class="status-pill">{esc(label)}</span><span class="confidence-pill {confidence_class}">{esc(confidence)}</span></div>
         </div>
         <div class="mint-time"><strong>{esc(time_text)}</strong><span>{esc(date_text)} · GMT+7</span></div>
       </div>
       {countdown_html}
-      <div class="card-description">{description if description else '<span class="muted">No project description yet.</span>'}</div>
       <div class="project-stats">
-        <div><span>PRICE</span><strong>{esc(price)}</strong></div>
-        <div><span>SUPPLY</span><strong>{esc(supply)}</strong></div>
-        <div><span>PHASE</span><strong>{esc(phase)}</strong></div>
-        <div><span>NETWORK</span><strong>{esc(chain_name)}</strong></div>
+        <div><span>Price</span><strong>{esc(price)}</strong></div>
+        <div><span>Supply</span><strong>{esc(supply)}</strong></div>
+        <div><span>Network</span><strong>{esc(chain_name)}</strong></div>
+        <div><span>Phase</span><strong>{esc(phase)}</strong></div>
       </div>
+      <div class="card-description">{description if description else '<span class="muted">No project description yet.</span>'}</div>
       <div class="card-bottom">
-        <span class="contract" title="{address}">{address[:10] + "…" + address[-6:] if len(address) > 20 else address}</span>
+        <span class="contract" title="{address}">{address[:8] + "…" + address[-4:] if len(address) > 16 else address}</span>
         <div class="project-links">{links_html}</div>
       </div>
-      <div class="source-line">Source: {esc(stage.source or "Not provided")} · {esc(confidence)} · NFT type: {esc(project.classification or "UNKNOWN")}</div>
+      <div class="source-line">Source: {esc(stage.source or "Not provided")} · {esc(project.classification or "UNKNOWN")}</div>
     </div>
     <script>
       (() => {{
@@ -166,14 +165,14 @@ def project_card(stage, tz, now):
       }})();
     </script>
     """
-    components.html(card_html, height=390, scrolling=False)
+    components.html(card_html, height=315, scrolling=False)
 
 def run_dashboard():
     st.set_page_config(page_title="NFT Mint Radar", page_icon="🛰️", layout="wide")
     st.markdown(
         """
         <style>
-        .block-container{max-width:1440px;padding-top:1.8rem;padding-bottom:3rem}
+        .block-container{max-width:1900px;padding-top:1.4rem;padding-bottom:2.5rem}
         .hero{padding:8px 0 18px;border-bottom:1px solid rgba(128,128,128,.22);margin-bottom:18px}
         .hero-kicker{font-size:11px;letter-spacing:2px;font-weight:700;opacity:.65}
         .hero-title{font-size:34px;font-weight:800;letter-spacing:-1px;margin:5px 0}
