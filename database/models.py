@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint, Index
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime, timezone
 from core.db import Base
@@ -25,6 +25,9 @@ class Project(Base):
     is_nft: Mapped[bool]=mapped_column(Boolean, default=False)
     status: Mapped[str]=mapped_column(String(30), default="DISCOVERED")
     source: Mapped[str]=mapped_column(String(80), default="contract_creation")
+    classification: Mapped[str]=mapped_column(String(20), default="UNKNOWN")
+    classification_confidence: Mapped[str]=mapped_column(String(20), default="LOW")
+    classification_evidence: Mapped[str]=mapped_column(Text, default="")
     __table_args__=(UniqueConstraint("chain","address",name="uq_project_chain_address"),)
 
 class MintStage(Base):
