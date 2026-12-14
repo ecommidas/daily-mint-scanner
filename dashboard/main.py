@@ -213,7 +213,7 @@ def run_dashboard():
             )
             external_stages.append(SimpleNamespace(
                 project=external_project, project_id="external:" + item.get("name", "") + ":" + item.get("chain", ""),
-                start_at=start_at, phase=item.get("phase", "UNKNOWN"), price=item.get("price", ""),
+                start_at=start_at, mint_date=item.get("mint_date"), phase=item.get("phase", "UNKNOWN"), price=item.get("price", ""),
                 supply=item.get("supply", ""), status=item.get("status", "UNKNOWN"),
                 confidence=item.get("confidence", "LOW"), source=source_names,
             ))
@@ -222,24 +222,25 @@ def run_dashboard():
 
         date_col, chain_col, phase_col = st.columns([1.1, 1, 1])
         selected_date = date_col.date_input("Mint date", value=today, format="DD/MM/YYYY")
-        chains = ["All networks"] + sorted({x.project.chain for x in stages if x.project})
+        chains = ["All networks"] + sorted({x.project.chain for x in list(stages) + external_stages if x.project})
         selected_chain = chain_col.selectbox("Network", chains)
-        phases = ["All phases"] + sorted({(x.phase or "UNKNOWN").upper() for x in stages})
+        phases = ["All phases"] + sorted({(x.phase or "UNKNOWN").upper() for x in list(stages) + external_stages})
         selected_phase = phase_col.selectbox("Mint phase", phases)
 
         selected_stages = []
         for stage in list(stages) + external_stages:
             start = as_utc(stage.start_at)
-            if not start:
-                continue
-            if start.astimezone(tz).date() != selected_date:
+            if start:
+                if start.astimezone(tz).date() != selected_date:
+                    continue
+            elif getattr(stage, "mint_date", None) != selected_date.isoformat():
                 continue
             if selected_chain != "All networks" and stage.project.chain != selected_chain:
                 continue
             if selected_phase != "All phases" and (stage.phase or "UNKNOWN").upper() != selected_phase:
                 continue
             selected_stages.append(stage)
-        selected_stages.sort(key=lambda x: as_utc(x.start_at))
+        selected_stages.sort(key=lambda x: as_utc(x.start_at) or datetime.max.replace(tzinfo=timezone.utc))
 
         confirmed = sum(1 for p in projects if p.is_nft)
         k1,k2,k3,k4 = st.columns(4)
@@ -260,6 +261,8 @@ def run_dashboard():
             item = source_health.get(source_name, {})
             label = f"{source_name}: {item.get('count', 0)} listings" if item.get("ok") else f"{source_name}: unavailable"
             col.caption(label)
+            if item.get("note"):
+                col.caption(item["note"])
         if external_data.get("updated_at"):
             st.caption(f"External calendars last refreshed: {external_data['updated_at']} (UTC).")
         if selected_stages:
