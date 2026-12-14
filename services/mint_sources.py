@@ -221,17 +221,25 @@ def sync_external_mints():
         "Alphabot": SOURCES["alphabot"],
         "Tessera": SOURCES["tessera"],
     }
+    # Source precedence: Northbound is authoritative for the primary listing,
+    # Alphabot is the first fallback, and Tessera is the final fallback.
+    source_priority = {"Northbound": 0, "Alphabot": 1, "Tessera": 2}
     all_rows, health = [], {}
     for source, url in urls.items():
         try:
             rows, _ = fetch_source(source, url, today)
+            for row in rows:
+                row["source_priority"] = source_priority[source]
             all_rows.extend(rows)
             note = "" if rows else "Page fetched, but no supported listing structure was detected; this source may render data client-side."
             health[source] = {"ok": True, "count": len(rows), "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": note}
         except Exception as exc:
             health[source] = {"ok": False, "count": 0, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
-    # Deduplicate same project/network/phase/start across providers while retaining every source.
+    # Deduplicate same project/network/phase/start across providers. The first
+    # source in source_priority owns the primary record; later sources only fill gaps.
     merged = {}
+    all_rows.sort(key=lambda row: row.get("source_priority", 99))
+    merge_fields = ("price", "supply", "address", "x_url", "mint_url", "website_url", "image_url")
     for row in all_rows:
         key = "|".join([row["name"].strip().lower(), row["chain"], row["phase"], row["start_at"] or "TBA"])
         if key not in merged:
@@ -239,9 +247,13 @@ def sync_external_mints():
         else:
             current = merged[key]
             current["sources"].append({"name": row["source"], "url": row["source_url"]})
-            for field in ("price", "supply"):
+            for field in merge_fields:
                 if not current.get(field) and row.get(field):
                     current[field] = row[field]
+            # Preserve primary source attribution; record fallback provenance separately.
+            current["fallback_sources"] = [
+                source["name"] for source in current["sources"][1:]
+            ]
     # If providers disagree on the scheduled instant for the same project/network/phase,
     # suppress the countdown until a human/source check resolves it.
     conflict_groups = {}
@@ -257,7 +269,14 @@ def sync_external_mints():
                 row["start_at"] = None
                 row["status"] = "SCHEDULE CONFLICT"
                 row["confidence"] = "LOW"
-    final_rows = list(merged.values())
+    final_rows = sorted(
+        merged.values(),
+        key=lambda row: (
+            row.get("source_priority", 99),
+            row.get("start_at") or "9999-12-31T23:59:59+00:00",
+            row.get("name", "").lower(),
+        ),
+    )
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(), "health": health, "mints": final_rows}, ensure_ascii=False, indent=2), encoding="utf-8")
     return health, final_rows
