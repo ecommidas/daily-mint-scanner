@@ -34,7 +34,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; MintRadar/2.0; +https://githu
 
 
 def _text(node):
-    return re.sub(r"\\s+", " ", node.get_text(" ", strip=True)).strip()
+    return re.sub(r"\s+", " ", node.get_text(" ", strip=True)).strip()
 
 
 def _chain(text):
@@ -46,17 +46,17 @@ def _chain(text):
 
 
 def _parse_price(text):
-    m = re.search(r"(Free|0(?:\\.0+)?\\s*[A-Z]{2,8}|[0-9]+(?:\\.[0-9]+)?\\s*[A-Z]{2,8})", text, re.I)
+    m = re.search(r"(Free|0(?:\.0+)?\s*[A-Z]{2,8}|[0-9]+(?:\.[0-9]+)?\s*[A-Z]{2,8})", text, re.I)
     return m.group(1).strip() if m else ""
 
 
 def _parse_supply(text):
-    m = re.search(r"([0-9][0-9,]*)\\s*(?:supply|items|nfts)", text, re.I)
+    m = re.search(r"([0-9][0-9,]*)\s*(?:supply|items|nfts)", text, re.I)
     return m.group(1).replace(",", "") if m else ""
 
 
 def _parse_time(text, day, source_tz):
-    m = re.search(r"(?<![0-9])([01]?\\d|2[0-3]):([0-5]\\d)(?::([0-5]\\d))?\\s*(CET|CEST|UTC|GMT)?", text, re.I)
+    m = re.search(r"(?<![0-9])([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\s*(CET|CEST|UTC|GMT)?", text, re.I)
     if not m:
         return None
     hh, mm, ss, zone = m.groups()
@@ -73,7 +73,7 @@ def _parse_time(text, day, source_tz):
 
 
 def _day_from_heading(text, fallback):
-    m = re.search(r"(?:Mints? for|Daily Mints?)[^A-Za-z]*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)?[,]?\\s*([A-Za-z]{3,9})\\s+(\\d{1,2})", text, re.I)
+    m = re.search(r"(?:Mints? for|Daily Mints?)[^A-Za-z]*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)?[,]?\s*([A-Za-z]{3,9})\s+(\d{1,2})", text, re.I)
     if not m:
         return fallback
     try:
@@ -86,7 +86,7 @@ def _day_from_heading(text, fallback):
 
 
 def _record(name, source, url, body, day, source_tz):
-    body = re.sub(r"\\s+", " ", body).strip()
+    body = re.sub(r"\s+", " ", body).strip()
     start = _parse_time(body, day, source_tz)
     chain = _chain(body)
     return {
@@ -109,11 +109,11 @@ def _extract_tessera(soup, url, today):
             if not parent:
                 break
             body = _text(parent)
-            if len(body) > 35 and len(body) < 1400 and re.search(r"\\b(?:Robinhood|Ethereum|Base|BNB|HyperEVM)\\b", body, re.I):
+            if len(body) > 35 and len(body) < 1400 and re.search(r"\b(?:Robinhood|Ethereum|Base|BNB|HyperEVM)\b", body, re.I):
                 name_node = parent.find(["h2", "h3", "h4", "strong"])
                 name = _text(name_node) if name_node else ""
                 if not name:
-                    lines = [x.strip() for x in parent.get_text("\\n", strip=True).splitlines() if x.strip()]
+                    lines = [x.strip() for x in parent.get_text("\n", strip=True).splitlines() if x.strip()]
                     name = next((x for x in lines if len(x) < 80 and not re.search(r"supply|upcoming|mint|robinhood|ethereum|base|bnb", x, re.I)), "")
                 key = (name.lower(), body[:120])
                 if name and key not in seen:
