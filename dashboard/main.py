@@ -81,9 +81,9 @@ def project_card(stage, tz, now):
     card_html = f"""
     <style>
       *{{box-sizing:border-box}} body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
-      .mint-card{{border:1px solid rgba(128,128,128,.28);border-radius:16px;padding:16px;margin:3px 0 15px;background:var(--secondary-background-color,#20242b);min-height:350px}}
+      .mint-card{{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:11px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:350px}}
       .card-top{{display:flex;gap:13px;align-items:flex-start}}
-      .project-image{{width:72px;height:72px;object-fit:cover;border-radius:12px;flex-shrink:0;background:rgba(128,128,128,.13)}}
+      .project-image{{width:48px;height:48px;object-fit:cover;border-radius:9px;flex-shrink:0;background:rgba(128,128,128,.13)}}
       .placeholder{{display:flex;align-items:center;justify-content:center;font-weight:800;opacity:.45}}
       .project-heading{{min-width:0;flex:1}}
       .project-title{{font-size:17px;font-weight:750;line-height:1.25;overflow-wrap:anywhere}}
@@ -92,10 +92,10 @@ def project_card(stage, tz, now):
       .status-pill,.confidence-pill{{font-size:10px;font-weight:750;padding:4px 7px;border-radius:6px;background:rgba(128,128,128,.16)}}
       .confidence-pill.high{{background:rgba(22,163,74,.13);color:#16a34a}}
       .confidence-pill.low{{background:rgba(217,119,6,.13);color:#d97706}}
-      .mint-time{{text-align:right;white-space:nowrap}} .mint-time strong{{display:block;font-size:22px;letter-spacing:-.5px}}
+      .mint-time{{text-align:right;white-space:nowrap}} .mint-time strong{{display:block;font-size:16px;letter-spacing:-.5px}}
       .mint-time span{{font-size:10px;opacity:.65}}
       .countdown{{margin:15px 0 12px;padding:12px 14px;border-radius:11px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
-      .countdown-value{{display:block;font-size:25px;font-weight:800;letter-spacing:1px;font-variant-numeric:tabular-nums;color:#22c55e}}
+      .countdown-value{{display:block;font-size:17px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:#22c55e}}
       .countdown small{{display:block;font-size:9px;letter-spacing:1.5px;opacity:.65;margin-top:4px;font-weight:700}}
       .countdown.live{{background:rgba(22,163,74,.15)}} .countdown.live .countdown-value{{color:#22c55e}}
       .countdown.no-time .countdown-value{{color:inherit}}
@@ -266,9 +266,9 @@ def run_dashboard():
         if external_data.get("updated_at"):
             st.caption(f"External calendars last refreshed: {external_data['updated_at']} (UTC).")
         if selected_stages:
-            for index in range(0, len(selected_stages), 2):
-                cols = st.columns(2)
-                for col, stage in zip(cols, selected_stages[index:index+2]):
+            for index in range(0, len(selected_stages), 5):
+                cols = st.columns(5)
+                for col, stage in zip(cols, selected_stages[index:index+5]):
                     with col:
                         project_card(stage, tz, now)
         else:
