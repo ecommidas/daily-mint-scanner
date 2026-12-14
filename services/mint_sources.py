@@ -245,40 +245,43 @@ def sync_external_mints():
             health[source] = {"ok": True, "count": len(rows), "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": note}
         except Exception as exc:
             health[source] = {"ok": False, "count": 0, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
-    # Deduplicate same project/network/phase/start across providers. The first
-    # source in source_priority owns the primary record; later sources only fill gaps.
+    # Merge by project + network so a fallback can fill fields missing from MintGo,
+    # including a missing mint time. MintGo remains the primary record.
     merged = {}
     all_rows.sort(key=lambda row: row.get("source_priority", 99))
-    merge_fields = ("price", "supply", "address", "x_url", "mint_url", "website_url", "image_url")
+    merge_fields = ("price", "supply", "address", "x_url", "mint_url", "website_url", "image_url", "phase")
     for row in all_rows:
-        key = "|".join([row["name"].strip().lower(), row["chain"], row["start_at"] or "TBA"])
+        key = "|".join([row["name"].strip().lower(), row["chain"]])
         if key not in merged:
-            merged[key] = dict(row, sources=[{"name": row["source"], "url": row["source_url"]}])
-        else:
-            current = merged[key]
-            current["sources"].append({"name": row["source"], "url": row["source_url"]})
-            for field in merge_fields:
-                if not current.get(field) and row.get(field):
-                    current[field] = row[field]
-            # Preserve primary source attribution; record fallback provenance separately.
-            current["fallback_sources"] = [
-                source["name"] for source in current["sources"][1:]
-            ]
-    # If providers disagree on the scheduled instant for the same project/network/phase,
-    # suppress the countdown until a human/source check resolves it.
-    conflict_groups = {}
+            merged[key] = dict(
+                row,
+                sources=[{"name": row["source"], "url": row["source_url"]}],
+                reported_times=[row.get("start_at")] if row.get("start_at") else [],
+            )
+            continue
+        current = merged[key]
+        current["sources"].append({"name": row["source"], "url": row["source_url"]})
+        if row.get("start_at") and row["start_at"] not in current["reported_times"]:
+            current["reported_times"].append(row["start_at"])
+        if not current.get("start_at") and row.get("start_at"):
+            current["start_at"] = row["start_at"]
+            current["mint_date"] = row.get("mint_date") or current.get("mint_date")
+        for field in merge_fields:
+            if not current.get(field) and row.get(field):
+                current[field] = row[field]
+        current["fallback_sources"] = [source["name"] for source in current["sources"][1:]]
+
+    # Different non-empty times across providers are not silently reconciled.
     for row in merged.values():
-        group_key = "|".join([row["name"].strip().lower(), row["chain"]])
-        conflict_groups.setdefault(group_key, []).append(row)
-    for group in conflict_groups.values():
-        instants = {x.get("start_at") for x in group if x.get("start_at")}
+        instants = sorted(set(row.get("reported_times") or []))
         if len(instants) > 1:
-            for row in group:
-                row["schedule_conflict"] = True
-                row["reported_times"] = sorted(instants)
-                row["start_at"] = None
-                row["status"] = "SCHEDULE CONFLICT"
-                row["confidence"] = "LOW"
+            row["schedule_conflict"] = True
+            row["reported_times"] = instants
+            row["start_at"] = None
+            row["status"] = "SCHEDULE CONFLICT"
+            row["confidence"] = "LOW"
+        else:
+            row["reported_times"] = instants
     final_rows = sorted(
         merged.values(),
         key=lambda row: (
