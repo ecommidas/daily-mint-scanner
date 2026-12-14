@@ -92,6 +92,7 @@ def _record(name, source, url, body, day, source_tz):
     return {
         "name": name[:200], "chain": chain, "mint_date": day.isoformat(), "start_at": start.isoformat() if start else None,
         "phase": "UNKNOWN", "price": _parse_price(body), "supply": _parse_supply(body),
+        "address": "", "x_url": "", "mint_url": "", "website_url": "", "image_url": "",
         "source": source, "source_url": url, "confidence": "MEDIUM" if start else "LOW",
         "status": "UPCOMING" if start else "SCHEDULE TBA",
     }
@@ -118,7 +119,23 @@ def _extract_tessera(soup, url, today):
                 key = (name.lower(), body[:120])
                 if name and key not in seen:
                     seen.add(key)
-                    rows.append(_record(name, "Tessera", url, body, day, ZoneInfo("Europe/Paris")))
+                    record = _record(name, "Tessera", url, body, day, ZoneInfo("Europe/Paris"))
+                    for link in parent.find_all("a", href=True):
+                        href = urljoin(url, link.get("href", ""))
+                        low_href = href.lower()
+                        if any(domain in low_href for domain in ("twitter.com", "x.com")):
+                            record["x_url"] = href
+                        elif any(key in low_href for key in ("mint", "launch", "claim")) and not record["mint_url"]:
+                            record["mint_url"] = href
+                        elif any(domain in low_href for domain in ("etherscan.io", "basescan.org", "bscscan.com", "explorer")):
+                            if not record["address"]:
+                                record["address"] = link.get_text(" ", strip=True) or href
+                        elif not record["website_url"] and href.startswith(("http://", "https://")):
+                            record["website_url"] = href
+                    image = parent.find("img", src=True)
+                    if image:
+                        record["image_url"] = urljoin(url, image.get("src", ""))
+                    rows.append(record)
                 break
             parent = parent.parent
     return rows
@@ -146,6 +163,12 @@ def _extract_generic(soup, source, url, today):
                     rec = _record(name, source, url, blob, today, timezone.utc)
                     rec["price"] = str(obj.get("price") or rec["price"] or "")
                     rec["supply"] = str(obj.get("supply") or obj.get("totalSupply") or rec["supply"] or "")
+                    rec["address"] = str(obj.get("contractAddress") or obj.get("contract_address") or obj.get("address") or "")
+                    socials = obj.get("socials", {})
+                    rec["x_url"] = str(obj.get("twitterUrl") or obj.get("twitter") or obj.get("xUrl") or (socials.get("twitter", "") if isinstance(socials, dict) else ""))
+                    rec["mint_url"] = str(obj.get("mintUrl") or obj.get("mint_url") or obj.get("claimUrl") or "")
+                    rec["website_url"] = str(obj.get("website") or obj.get("websiteUrl") or "")
+                    rec["image_url"] = str(obj.get("image") or obj.get("imageUrl") or obj.get("image_url") or "")
                     chain_value = str(obj.get("chain") or obj.get("network") or "")
                     rec["chain"] = _chain(chain_value) if chain_value else rec["chain"]
                     for field in ("startAt", "mintDate", "startDate", "mintStart"):
