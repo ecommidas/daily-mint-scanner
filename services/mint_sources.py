@@ -234,7 +234,18 @@ def sync_external_mints():
         all_rows.extend(mintgo_rows)
         health["MintGo"] = mintgo_health
     except Exception as exc:
-        health["MintGo"] = {"ok": False, "count": 0, "url": "https://mintgo.fun/", "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
+        previous = load_external_mints()
+        cached_mintgo = [dict(row) for row in previous.get("mints", []) if row.get("source") == "MintGo"]
+        for row in cached_mintgo:
+            row["source_priority"] = source_priority["MintGo"]
+            row["stale"] = True
+        all_rows.extend(cached_mintgo)
+        health["MintGo"] = {
+            "ok": False, "count": 0, "url": "https://mintgo.fun/",
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "note": (str(exc)[:300] + f"; retained {len(cached_mintgo)} cached MintGo listings")[:500],
+            "cached_count": len(cached_mintgo),
+        }
     for source, url in urls.items():
         try:
             rows, _ = fetch_source(source, url, today)
