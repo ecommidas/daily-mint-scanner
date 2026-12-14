@@ -206,7 +206,7 @@ def run_dashboard():
             source_names = ", ".join(x.get("name", "") for x in item.get("sources", [])) or item.get("source", "External")
             external_project = SimpleNamespace(
                 name=item.get("name", "Unknown project"), chain=item.get("chain", "unknown"),
-                address="", description="", image_url="", x_url="",
+                address="", image_url="", x_url="",
                 website_url=item.get("source_url", ""), mint_url="",
                 classification="EXTERNAL LISTING",
                 description=("Schedule conflict. Reported times: " + ", ".join(item.get("reported_times", []))) if item.get("schedule_conflict") else "",
