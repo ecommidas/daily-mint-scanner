@@ -267,7 +267,11 @@ def sync_external_mints():
             current["start_at"] = row["start_at"]
             current["mint_date"] = row.get("mint_date") or current.get("mint_date")
         for field in merge_fields:
-            if not current.get(field) and row.get(field):
+            current_value = current.get(field)
+            missing = current_value in (None, "", "TBA") or (
+                field == "phase" and str(current_value).upper() in ("UNKNOWN", "TBA")
+            )
+            if missing and row.get(field) not in (None, "", "TBA", "UNKNOWN"):
                 current[field] = row[field]
         current["fallback_sources"] = [source["name"] for source in current["sources"][1:]]
 
