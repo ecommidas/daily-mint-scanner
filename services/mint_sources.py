@@ -203,9 +203,25 @@ def sync_external_mints():
             for field in ("price", "supply"):
                 if not current.get(field) and row.get(field):
                     current[field] = row[field]
+    # If providers disagree on the scheduled instant for the same project/network/phase,
+    # suppress the countdown until a human/source check resolves it.
+    conflict_groups = {}
+    for row in merged.values():
+        group_key = "|".join([row["name"].strip().lower(), row["chain"], row["phase"]])
+        conflict_groups.setdefault(group_key, []).append(row)
+    for group in conflict_groups.values():
+        instants = {x.get("start_at") for x in group if x.get("start_at")}
+        if len(instants) > 1:
+            for row in group:
+                row["schedule_conflict"] = True
+                row["reported_times"] = sorted(instants)
+                row["start_at"] = None
+                row["status"] = "SCHEDULE CONFLICT"
+                row["confidence"] = "LOW"
+    final_rows = list(merged.values())
     CACHE.parent.mkdir(parents=True, exist_ok=True)
-    CACHE.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(), "health": health, "mints": list(merged.values())}, ensure_ascii=False, indent=2), encoding="utf-8")
-    return health, list(merged.values())
+    CACHE.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(), "health": health, "mints": final_rows}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return health, final_rows
 
 
 def load_external_mints():
