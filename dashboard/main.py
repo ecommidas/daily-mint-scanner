@@ -225,12 +225,12 @@ def run_dashboard():
         st.markdown(f"### {selected_date.strftime('%A, %d %B %Y')}")
         st.caption(f"Times shown in {TIMEZONE} (GMT+7). Cards combine on-chain records and external calendars, sorted by the nearest mint first.")
         if st.button("Refresh external sources now"):
-            with st.spinner("Fetching Northbound, Alphabot and Tessera calendars..."):
+            with st.spinner("Fetching MintGo, Northbound, Alphabot and Tessera calendars..."):
                 sync_external_mints()
             st.rerun()
         source_health = external_data.get("health", {})
-        health_cols = st.columns(3)
-        for col, source_name in zip(health_cols, ["Northbound", "Alphabot", "Tessera"]):
+        health_cols = st.columns(4)
+        for col, source_name in zip(health_cols, ["MintGo", "Northbound", "Alphabot", "Tessera"]):
             item = source_health.get(source_name, {})
             label = f"{source_name}: {item.get('count', 0)} listings" if item.get("ok") else f"{source_name}: unavailable"
             col.caption(label)
