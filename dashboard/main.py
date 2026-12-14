@@ -38,16 +38,7 @@ def project_card(stage, tz, now):
     start = as_utc(stage.start_at)
     local_start = start.astimezone(tz) if start else None
     status = (stage.status or "UNKNOWN").upper()
-    confidence = (stage.confidence or "LOW").upper()
-    status_labels = {
-        "UPCOMING": "UPCOMING", "LIVE": "LIVE NOW", "MINTING": "LIVE NOW",
-        "WL_LIVE": "WL LIVE", "PRESALE_LIVE": "PRESALE LIVE",
-        "PUBLIC_LIVE": "PUBLIC LIVE", "CANCELLED": "CANCELLED",
-        "SOLD_OUT": "SOLD OUT", "STALE": "STALE", "UNKNOWN": "SCHEDULE TBA",
-    }
-    label = status_labels.get(status, status.replace("_", " "))
-    if start and start <= now and status not in ("CANCELLED", "SOLD_OUT", "ENDED"):
-        label = "LIVE / STARTED"
+    is_live = bool(start and start <= now and status not in ("CANCELLED", "SOLD_OUT", "ENDED"))
     phase = (stage.phase or "TBA").replace("_", " ").title()
     price = stage.price.strip() if stage.price else "TBA"
     supply = stage.supply.strip() if stage.supply else "TBA"
@@ -56,69 +47,73 @@ def project_card(stage, tz, now):
     x_url = safe_url(project.x_url)
     website_url = safe_url(project.website_url)
     image_url = safe_url(project.image_url)
-    time_text = local_start.strftime("%H:%M:%S") if local_start else "Time TBA"
-    date_text = local_start.strftime("%A, %d %b %Y") if local_start else "Date TBA"
+    time_text = local_start.strftime("%H:%M:%S") if local_start else "TIME TBA"
     target_ms = int(start.timestamp() * 1000) if start else 0
     description = esc(project.description)
-    address = esc(project.address)
-    links = []
-    if mint_url:
-        links.append(f'<a class="mint-link" href="{esc(mint_url)}" target="_blank" rel="noopener">MINT ↗</a>')
-    if x_url:
-        links.append(f'<a href="{esc(x_url)}" target="_blank" rel="noopener">X ↗</a>')
-    if website_url:
-        links.append(f'<a href="{esc(website_url)}" target="_blank" rel="noopener">Website ↗</a>')
-    links_html = " ".join(links) if links else '<span class="muted">Links TBA</span>'
-    image_html = (
-        f'<img class="project-image" src="{esc(image_url)}" alt="" loading="lazy">'
-        if image_url else '<div class="project-image placeholder">NFT</div>'
-    )
-    confidence_class = "high" if confidence in ("HIGH", "CONFIRMED") else "low"
+    address = str(project.address or "").strip()
+    address_short = address if len(address) <= 24 else address[:12] + "…" + address[-8:]
+
     countdown_html = (
         f'<div class="countdown" data-target="{target_ms}"><span class="countdown-value">--d --h --m --s</span><small>TIME UNTIL MINT</small></div>'
-        if start else '<div class="countdown no-time"><span class="countdown-value">TBA</span><small>COUNTDOWN UNAVAILABLE</small></div>'
+        if start and not is_live else
+        ('<div class="countdown live"><span class="countdown-value">LIVE NOW</span><small>MINT TIME HAS PASSED</small></div>' if is_live else
+         '<div class="countdown no-time"><span class="countdown-value">TBA</span><small>COUNTDOWN UNAVAILABLE</small></div>')
+    )
+    links = []
+    if x_url:
+        links.append(f'<a class="social-link" href="{esc(x_url)}" target="_blank" rel="noopener">Twitter ↗</a>')
+    if mint_url:
+        links.append(f'<a class="mint-link" href="{esc(mint_url)}" target="_blank" rel="noopener">MINT ↗</a>')
+    if website_url and website_url != safe_url(getattr(project, "source_url", "")):
+        links.append(f'<a href="{esc(website_url)}" target="_blank" rel="noopener">Website ↗</a>')
+    links_html = " ".join(links) if links else '<span class="muted">Links unavailable</span>'
+    address_html = (
+        f'<div class="contract-row"><span class="meta-label">CONTRACT</span><span class="contract" title="{esc(address)}">{esc(address_short)}</span></div>'
+        if address else '<div class="contract-row"><span class="meta-label">CONTRACT</span><span class="contract muted">Not available</span></div>'
     )
     card_html = f"""
     <style>
       *{{box-sizing:border-box}}
       body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
-      .mint-card{{border:1px solid rgba(128,128,128,.27);border-radius:12px;padding:12px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:285px;display:flex;flex-direction:column;gap:9px}}
-      .card-head{{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(128,128,128,.18)}}
-      .project-title{{font-size:15px;font-weight:750;line-height:1.25;overflow-wrap:anywhere;min-width:0}}
+      .mint-card{{border:1px solid rgba(128,128,128,.27);border-radius:12px;padding:12px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:290px;display:flex;flex-direction:column;gap:9px}}
+      .card-head{{display:flex;flex-direction:column;gap:7px;padding-bottom:9px;border-bottom:1px solid rgba(128,128,128,.18)}}
+      .project-title{{font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}}
       .project-subtitle{{font-size:10px;opacity:.68;margin-top:4px}}
-      .mint-time{{text-align:right;white-space:nowrap;flex-shrink:0}}
-      .mint-time strong{{display:block;font-size:18px;letter-spacing:-.4px}}
-      .mint-time span{{font-size:9px;opacity:.62}}
-      .status-row{{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}}
-      .status-pill,.confidence-pill{{font-size:9px;font-weight:750;padding:3px 6px;border-radius:5px;background:rgba(128,128,128,.16)}}
-      .confidence-pill.high{{background:rgba(22,163,74,.13);color:#16a34a}}
-      .confidence-pill.low{{background:rgba(217,119,6,.13);color:#d97706}}
+      .mint-time{{display:flex;align-items:center;justify-content:space-between;gap:8px}}
+      .mint-time .time-label{{font-size:9px;letter-spacing:.8px;opacity:.58;font-weight:700}}
+      .mint-time strong{{display:inline-block;font-size:22px;letter-spacing:-.5px;color:#22c55e;background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.25);border-radius:7px;padding:5px 8px;font-variant-numeric:tabular-nums}}
+      .live-badge{{font-size:10px;font-weight:800;color:#22c55e;letter-spacing:.5px}}
       .countdown{{padding:9px 7px;border-radius:8px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
       .countdown-value{{display:block;font-size:19px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:#22c55e;white-space:nowrap}}
       .countdown small{{display:block;font-size:8px;letter-spacing:1px;opacity:.65;margin-top:3px;font-weight:700}}
       .countdown.live{{background:rgba(22,163,74,.15)}}
       .countdown.no-time .countdown-value{{color:inherit}}
       .project-stats{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:3px 0}}
-      .project-stats span{{display:block;font-size:9px;letter-spacing:.6px;opacity:.58;text-transform:uppercase}}
+      .project-stats span,.meta-label{{display:block;font-size:9px;letter-spacing:.6px;opacity:.58;text-transform:uppercase}}
       .project-stats strong{{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}}
-      .card-description{{font-size:10px;opacity:.72;line-height:1.4;max-height:42px;overflow:hidden}}
-      .card-bottom{{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;padding-top:8px;border-top:1px solid rgba(128,128,128,.18)}}
-      .project-links{{display:flex;gap:10px;white-space:nowrap;font-size:10px;font-weight:750}}
+      .card-description{{font-size:10px;opacity:.72;line-height:1.4;max-height:36px;overflow:hidden}}
+      .contract-row{{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:7px;border-top:1px solid rgba(128,128,128,.18)}}
+      .contract{{font-family:monospace;font-size:10px;overflow-wrap:anywhere;text-align:right}}
+      .card-bottom{{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;padding-top:7px}}
+      .project-links{{display:flex;gap:10px;flex-wrap:wrap;font-size:10px;font-weight:750}}
       .project-links a{{text-decoration:none;color:inherit}}
-      .project-links .mint-link{{color:#16a34a}}
-      .contract{{font-family:monospace;font-size:9px;opacity:.6;overflow:hidden;text-overflow:ellipsis}}
+      .project-links .mint-link{{color:#22c55e}}
+      .project-links .social-link{{color:#38bdf8}}
       .muted{{opacity:.55}}
-      .source-line{{font-size:8px;opacity:.45;margin-top:-5px}}
-      @media(max-width:900px){{.mint-card{{min-height:260px}}.project-title{{font-size:14px}}.mint-time strong{{font-size:16px}}.countdown-value{{font-size:16px}}}}
+      .source-line{{font-size:8px;opacity:.42;margin-top:-5px}}
+      @media(max-width:900px){{.project-title{{font-size:14px}}.mint-time strong{{font-size:18px}}.countdown-value{{font-size:16px}}}}
     </style>
     <div class="mint-card">
       <div class="card-head">
-        <div style="min-width:0;flex:1">
+        <div>
           <div class="project-title">{esc(project.name or "Unknown project")}</div>
           <div class="project-subtitle">{esc(chain_name)} · {esc(phase)}</div>
-          <div class="status-row"><span class="status-pill">{esc(label)}</span><span class="confidence-pill {confidence_class}">{esc(confidence)}</span></div>
         </div>
-        <div class="mint-time"><strong>{esc(time_text)}</strong><span>{esc(date_text)} · GMT+7</span></div>
+        <div class="mint-time">
+          <span class="time-label">MINT TIME · GMT+7</span>
+          <strong>{esc(time_text)}</strong>
+          {'<span class="live-badge">LIVE NOW</span>' if is_live else ''}
+        </div>
       </div>
       {countdown_html}
       <div class="project-stats">
@@ -127,12 +122,12 @@ def project_card(stage, tz, now):
         <div><span>Network</span><strong>{esc(chain_name)}</strong></div>
         <div><span>Phase</span><strong>{esc(phase)}</strong></div>
       </div>
-      <div class="card-description">{description if description else '<span class="muted">No project description yet.</span>'}</div>
+      {f'<div class="card-description">{description}</div>' if description else ''}
+      {address_html}
       <div class="card-bottom">
-        <span class="contract" title="{address}">{address[:8] + "…" + address[-4:] if len(address) > 16 else address}</span>
         <div class="project-links">{links_html}</div>
       </div>
-      <div class="source-line">Source: {esc(stage.source or "Not provided")} · {esc(project.classification or "UNKNOWN")}</div>
+      <div class="source-line">Source: {esc(stage.source or "Not provided")}</div>
     </div>
     <script>
       (() => {{
@@ -144,13 +139,8 @@ def project_card(stage, tz, now):
         const tick = () => {{
           const diff = target - Date.now();
           if (diff <= 0) {{
-            const elapsed = Math.abs(diff);
-            const days = Math.floor(elapsed / 86400000);
-            const hours = Math.floor((elapsed % 86400000) / 3600000);
-            const mins = Math.floor((elapsed % 3600000) / 60000);
-            const secs = Math.floor((elapsed % 60000) / 1000);
-            value.textContent = 'LIVE NOW · +' + days + 'd ' + pad(hours) + ':' + pad(mins) + ':' + pad(secs);
-            node.querySelector('small').textContent = 'MINT HAS STARTED';
+            value.textContent = 'LIVE NOW';
+            node.querySelector('small').textContent = 'MINT TIME HAS PASSED';
             node.classList.add('live');
             return;
           }}
@@ -165,7 +155,7 @@ def project_card(stage, tz, now):
       }})();
     </script>
     """
-    components.html(card_html, height=315, scrolling=False)
+    components.html(card_html, height=330, scrolling=False)
 
 def run_dashboard():
     st.set_page_config(page_title="NFT Mint Radar", page_icon="🛰️", layout="wide")
@@ -205,8 +195,8 @@ def run_dashboard():
             source_names = ", ".join(x.get("name", "") for x in item.get("sources", [])) or item.get("source", "External")
             external_project = SimpleNamespace(
                 name=item.get("name", "Unknown project"), chain=item.get("chain", "unknown"),
-                address="", image_url="", x_url="",
-                website_url=item.get("source_url", ""), mint_url="",
+                address=item.get("address", ""), image_url=item.get("image_url", ""), x_url=item.get("x_url", ""),
+                website_url=item.get("website_url", ""), mint_url=item.get("mint_url", ""),
                 classification="EXTERNAL LISTING",
                 description=("Schedule conflict. Reported times: " + ", ".join(item.get("reported_times", []))) if item.get("schedule_conflict") else "",
             )
