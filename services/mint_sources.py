@@ -90,7 +90,7 @@ def _record(name, source, url, body, day, source_tz):
     start = _parse_time(body, day, source_tz)
     chain = _chain(body)
     return {
-        "name": name[:200], "chain": chain, "start_at": start.isoformat() if start else None,
+        "name": name[:200], "chain": chain, "mint_date": day.isoformat(), "start_at": start.isoformat() if start else None,
         "phase": "UNKNOWN", "price": _parse_price(body), "supply": _parse_supply(body),
         "source": source, "source_url": url, "confidence": "MEDIUM" if start else "LOW",
         "status": "UPCOMING" if start else "SCHEDULE TBA",
@@ -188,7 +188,8 @@ def sync_external_mints():
         try:
             rows, _ = fetch_source(source, url, today)
             all_rows.extend(rows)
-            health[source] = {"ok": True, "count": len(rows), "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": ""}
+            note = "" if rows else "Page fetched, but no supported listing structure was detected; this source may render data client-side."
+            health[source] = {"ok": True, "count": len(rows), "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": note}
         except Exception as exc:
             health[source] = {"ok": False, "count": 0, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
     # Deduplicate same project/network/phase/start across providers while retaining every source.
