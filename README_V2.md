@@ -34,3 +34,15 @@ This branch is a first V2 implementation slice, not a complete global mint calen
 - The NON_NFT label is a heuristic based on a callable totalSupply getter, not a formal ERC-20 proof.
 
 Do not merge this branch into `main` until local tests and source-adapter coverage are complete.
+
+
+## Daily Mints interface update
+The V2 dashboard now uses a daily mint-calendar layout inspired by NorthBound:
+- Choose a mint date, network, and phase.
+- Projects are shown as compact cards sorted by local mint time.
+- Each card has project name, network, phase, status, time, price, supply, confidence, source, contract, and optional image/X/website/mint links.
+- Missing values show TBA; the UI does not fabricate schedule data.
+- Existing project discovery and scanner health are available in expandable sections.
+- Project metadata columns (description, image URL, X URL, website URL, mint URL) are added through an additive migration.
+
+The interface only displays records already stored in `mint_stages`. The current on-chain scanner does not populate off-chain mint announcements by itself, so the calendar will stay empty until trusted mint-source adapters are connected or stages are entered/imported.
