@@ -6,6 +6,7 @@ from connectors.rpc import ChainRPC
 from services.discovery import save_contract
 from services.telegram import send_message
 from config import CHAINS, SCAN_BLOCK_BATCH, MAX_BLOCKS_PER_RUN
+from services.mint_sources import sync_external_mints
 
 def scan_chain(slug, cfg):
     rpc = ChainRPC(slug, cfg)
@@ -75,3 +76,8 @@ def run_once():
             scan_chain(slug, cfg)
         except Exception as exc:
             print(f"[{slug}] ERROR: {exc}")
+    try:
+        health, mints = sync_external_mints()
+        print(f"[mint-sources] refreshed {len(mints)} merged listings; health={health}")
+    except Exception as exc:
+        print(f"[mint-sources] ERROR: {exc}")
