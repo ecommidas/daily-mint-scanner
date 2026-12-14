@@ -17,6 +17,9 @@ from bs4 import BeautifulSoup
 
 from config import TIMEZONE
 
+from services.mintgo_source import fetch_mintgo
+
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "data" / "external_mints.json"
 SOURCES = {
@@ -221,10 +224,17 @@ def sync_external_mints():
         "Alphabot": SOURCES["alphabot"],
         "Tessera": SOURCES["tessera"],
     }
-    # Source precedence: Northbound is authoritative for the primary listing,
-    # Alphabot is the first fallback, and Tessera is the final fallback.
-    source_priority = {"Northbound": 0, "Alphabot": 1, "Tessera": 2}
+    # Primary discovery source is MintGo, followed by Northbound, Alphabot, Tessera.
+    source_priority = {"MintGo": 0, "Northbound": 1, "Alphabot": 2, "Tessera": 3}
     all_rows, health = [], {}
+    try:
+        mintgo_rows, mintgo_health = fetch_mintgo(today)
+        for row in mintgo_rows:
+            row["source_priority"] = source_priority["MintGo"]
+        all_rows.extend(mintgo_rows)
+        health["MintGo"] = mintgo_health
+    except Exception as exc:
+        health["MintGo"] = {"ok": False, "count": 0, "url": "https://mintgo.fun/", "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
     for source, url in urls.items():
         try:
             rows, _ = fetch_source(source, url, today)
