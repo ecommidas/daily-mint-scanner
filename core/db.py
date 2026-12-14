@@ -13,3 +13,5 @@ class Base(DeclarativeBase): pass
 def init_db():
     from database.models import Chain, Project, MintStage, ScheduleHistory, ScanCheckpoint, ScanRun
     Base.metadata.create_all(bind=engine)
+    from database.migrations import migrate_v2
+    migrate_v2()
