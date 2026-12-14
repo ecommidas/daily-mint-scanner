@@ -28,6 +28,11 @@ class Project(Base):
     classification: Mapped[str]=mapped_column(String(20), default="UNKNOWN")
     classification_confidence: Mapped[str]=mapped_column(String(20), default="LOW")
     classification_evidence: Mapped[str]=mapped_column(Text, default="")
+    description: Mapped[str]=mapped_column(Text, default="")
+    image_url: Mapped[str]=mapped_column(Text, default="")
+    x_url: Mapped[str]=mapped_column(Text, default="")
+    website_url: Mapped[str]=mapped_column(Text, default="")
+    mint_url: Mapped[str]=mapped_column(Text, default="")
     __table_args__=(UniqueConstraint("chain","address",name="uq_project_chain_address"),)
 
 class MintStage(Base):
