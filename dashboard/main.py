@@ -39,19 +39,16 @@ def project_card(stage, tz, now):
     local_start = start.astimezone(tz) if start else None
     status = (stage.status or "UNKNOWN").upper()
     is_live = bool(start and start <= now and status not in ("CANCELLED", "SOLD_OUT", "ENDED"))
-    phase = (stage.phase or "TBA").replace("_", " ").title()
     price = stage.price.strip() if stage.price else "TBA"
     supply = stage.supply.strip() if stage.supply else "TBA"
     chain_name = CHAINS.get(project.chain, {}).get("name", project.chain.upper())
     mint_url = safe_url(project.mint_url)
     x_url = safe_url(project.x_url)
     website_url = safe_url(project.website_url)
-    image_url = safe_url(project.image_url)
     time_text = local_start.strftime("%H:%M:%S") if local_start else "TIME TBA"
     target_ms = int(start.timestamp() * 1000) if start else 0
-    description = esc(project.description)
     address = str(project.address or "").strip()
-    address_short = address if len(address) <= 24 else address[:12] + "…" + address[-8:]
+    address_short = address if len(address) <= 30 else address[:14] + "…" + address[-10:]
 
     countdown_html = (
         f'<div class="countdown" data-target="{target_ms}"><span class="countdown-value">--d --h --m --s</span><small>TIME UNTIL MINT</small></div>'
@@ -68,65 +65,52 @@ def project_card(stage, tz, now):
         links.append(f'<a href="{esc(website_url)}" target="_blank" rel="noopener">Website ↗</a>')
     links_html = " ".join(links) if links else '<span class="muted">Links unavailable</span>'
     address_html = (
-        f'<div class="contract-row"><span class="meta-label">CONTRACT</span><span class="contract" title="{esc(address)}">{esc(address_short)}</span></div>'
-        if address else '<div class="contract-row"><span class="meta-label">CONTRACT</span><span class="contract muted">Not available</span></div>'
+        f'<div class="contract-row"><span class="meta-label">CONTRACT ADDRESS</span><span class="contract" title="{esc(address)}">{esc(address_short)}</span></div>'
+        if address else '<div class="contract-row"><span class="meta-label">CONTRACT ADDRESS</span><span class="contract muted">Not available</span></div>'
     )
     card_html = f"""
     <style>
       *{{box-sizing:border-box}}
       body{{margin:0;font-family:Arial,sans-serif;color:var(--text-color,#f5f5f5);background:transparent}}
-      .mint-card{{border:1px solid rgba(128,128,128,.27);border-radius:12px;padding:12px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:290px;display:flex;flex-direction:column;gap:9px}}
-      .card-head{{display:flex;flex-direction:column;gap:7px;padding-bottom:9px;border-bottom:1px solid rgba(128,128,128,.18)}}
-      .project-title{{font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}}
-      .project-subtitle{{font-size:10px;opacity:.68;margin-top:4px}}
-      .mint-time{{display:flex;align-items:center;justify-content:space-between;gap:8px}}
-      .mint-time .time-label{{font-size:9px;letter-spacing:.8px;opacity:.58;font-weight:700}}
-      .mint-time strong{{display:inline-block;font-size:22px;letter-spacing:-.5px;color:#22c55e;background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.25);border-radius:7px;padding:5px 8px;font-variant-numeric:tabular-nums}}
-      .live-badge{{font-size:10px;font-weight:800;color:#22c55e;letter-spacing:.5px}}
+      .mint-card{{border:1px solid rgba(128,128,128,.27);border-radius:12px;padding:12px;margin:3px 0 12px;background:var(--secondary-background-color,#20242b);min-height:300px;display:flex;flex-direction:column;gap:10px}}
+      .card-head{{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-bottom:9px;border-bottom:1px solid rgba(128,128,128,.18)}}
+      .project-title{{font-size:16px;font-weight:800;line-height:1.25;overflow-wrap:anywhere;min-width:0;flex:1}}
+      .mint-time{{flex-shrink:0;text-align:right}}
+      .mint-time strong{{display:inline-block;font-size:20px;letter-spacing:-.5px;color:#22c55e;background:rgba(22,163,74,.12);border:1px solid rgba(22,163,74,.25);border-radius:7px;padding:6px 8px;font-variant-numeric:tabular-nums;white-space:nowrap}}
       .countdown{{padding:9px 7px;border-radius:8px;background:rgba(22,163,74,.09);border:1px solid rgba(22,163,74,.2);text-align:center}}
       .countdown-value{{display:block;font-size:19px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums;color:#22c55e;white-space:nowrap}}
       .countdown small{{display:block;font-size:8px;letter-spacing:1px;opacity:.65;margin-top:3px;font-weight:700}}
       .countdown.live{{background:rgba(22,163,74,.15)}}
       .countdown.no-time .countdown-value{{color:inherit}}
-      .project-stats{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:3px 0}}
-      .project-stats span,.meta-label{{display:block;font-size:9px;letter-spacing:.6px;opacity:.58;text-transform:uppercase}}
-      .project-stats strong{{display:block;font-size:12px;margin-top:3px;overflow-wrap:anywhere}}
-      .card-description{{font-size:10px;opacity:.72;line-height:1.4;max-height:36px;overflow:hidden}}
-      .contract-row{{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:7px;border-top:1px solid rgba(128,128,128,.18)}}
-      .contract{{font-family:monospace;font-size:10px;overflow-wrap:anywhere;text-align:right}}
-      .card-bottom{{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:auto;padding-top:7px}}
-      .project-links{{display:flex;gap:10px;flex-wrap:wrap;font-size:10px;font-weight:750}}
+      .project-stats{{display:flex;flex-direction:column;gap:8px;padding:2px 0}}
+      .stat-row{{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid rgba(128,128,128,.10);padding-bottom:5px}}
+      .stat-row span{{font-size:10px;letter-spacing:.5px;opacity:.62;text-transform:uppercase;flex-shrink:0}}
+      .stat-row strong{{font-size:12px;text-align:right;overflow-wrap:anywhere}}
+      .contract-row{{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid rgba(128,128,128,.18)}}
+      .meta-label{{font-size:9px;letter-spacing:.6px;opacity:.58;text-transform:uppercase}}
+      .contract{{font-family:monospace;font-size:10px;overflow-wrap:anywhere}}
+      .card-bottom{{display:flex;justify-content:flex-start;align-items:center;gap:8px;margin-top:auto;padding-top:7px}}
+      .project-links{{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;font-weight:750}}
       .project-links a{{text-decoration:none;color:inherit}}
       .project-links .mint-link{{color:#22c55e}}
       .project-links .social-link{{color:#38bdf8}}
       .muted{{opacity:.55}}
       .source-line{{font-size:8px;opacity:.42;margin-top:-5px}}
-      @media(max-width:900px){{.project-title{{font-size:14px}}.mint-time strong{{font-size:18px}}.countdown-value{{font-size:16px}}}}
+      @media(max-width:900px){{.project-title{{font-size:14px}}.mint-time strong{{font-size:17px}}.stat-row strong{{font-size:11px}}}}
     </style>
     <div class="mint-card">
       <div class="card-head">
-        <div>
-          <div class="project-title">{esc(project.name or "Unknown project")}</div>
-          <div class="project-subtitle">{esc(chain_name)} · {esc(phase)}</div>
-        </div>
-        <div class="mint-time">
-          <span class="time-label">MINT TIME · GMT+7</span>
-          <strong>{esc(time_text)}</strong>
-          {'<span class="live-badge">LIVE NOW</span>' if is_live else ''}
-        </div>
+        <div class="project-title">{esc(project.name or "Project name unavailable")}</div>
+        <div class="mint-time"><strong>{esc(time_text)}</strong></div>
       </div>
       {countdown_html}
       <div class="project-stats">
-        <div><span>Price</span><strong>{esc(price)}</strong></div>
-        <div><span>Supply</span><strong>{esc(supply)}</strong></div>
-        <div><span>Network</span><strong>{esc(chain_name)}</strong></div>
-        <div><span>Phase</span><strong>{esc(phase)}</strong></div>
+        <div class="stat-row"><span>Network</span><strong>{esc(chain_name)}</strong></div>
+        <div class="stat-row"><span>Supply</span><strong>{esc(supply)}</strong></div>
+        <div class="stat-row"><span>Price</span><strong>{esc(price)}</strong></div>
       </div>
-      {f'<div class="card-description">{description}</div>' if description else ''}
       {address_html}
-      <div class="card-bottom">
-        <div class="project-links">{links_html}</div>
-      </div>
+      <div class="card-bottom"><div class="project-links">{links_html}</div></div>
       <div class="source-line">Source: {esc(stage.source or "Not provided")}</div>
     </div>
     <script>
