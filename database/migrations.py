@@ -1,4 +1,4 @@
-"""Additive migration for V2 classification columns; preserves existing rows."""
+"""Additive migration for V2 classification columns; preserves all existing rows."""
 from sqlalchemy import inspect, text
 from core.db import engine
 
@@ -16,4 +16,3 @@ def migrate_v2():
         for name, ddl in additions.items():
             if name not in existing:
                 conn.execute(text(f"ALTER TABLE projects ADD COLUMN {name} {ddl}"))
-        conn.execute(text("UPDATE projects SET classification='ERC721' WHERE is_nft=1 AND classification='UNKNOWN'"))
