@@ -6,7 +6,7 @@ ERC1155_ID = "0xd9b67a26"
 
 def _call_bool(w3, address, interface_id):
     try:
-        data = "0x01ffc9a7" + interface_id[2:].lower().rjust(64, "0")
+        data = "0x01ffc9a7" + interface_id[2:].lower().ljust(64, "0")
         raw = w3.eth.call({"to": address, "data": data})
         return len(raw) >= 32 and int.from_bytes(raw[-32:], "big") == 1
     except Exception:
