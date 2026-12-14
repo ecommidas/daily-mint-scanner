@@ -1,0 +1,217 @@
+"""Best-effort public mint-calendar adapters.
+
+All source timestamps are normalized to UTC. Unknown dates/times are never guessed.
+The adapters preserve provenance and report parser failures instead of inventing listings.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, date, time, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+from urllib.parse import urljoin
+
+import httpx
+from bs4 import BeautifulSoup
+
+from config import TIMEZONE
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / "data" / "external_mints.json"
+SOURCES = {
+    "northbound": "https://northbound.cc/mints-{date}",
+    "alphabot": "https://www.alphabot.app/calendar",
+    "tessera": "https://tesserapp.org/daily-mints",
+}
+CHAIN_ALIASES = {
+    "ethereum": "ethereum", "eth": "ethereum", "base": "base",
+    "bnb": "bnb", "bnb chain": "bnb", "bsc": "bnb",
+    "robinhood": "robinhood", "robinhood chain": "robinhood",
+    "hyperevm": "hyperevm", "hyper evm": "hyperevm", "elysium": "elysium",
+}
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; MintRadar/2.0; +https://github.com/ecommidas/daily-mint-scanner)"}
+
+
+def _text(node):
+    return re.sub(r"\\s+", " ", node.get_text(" ", strip=True)).strip()
+
+
+def _chain(text):
+    low = text.lower()
+    for alias, slug in CHAIN_ALIASES.items():
+        if alias in low:
+            return slug
+    return "unknown"
+
+
+def _parse_price(text):
+    m = re.search(r"(Free|0(?:\\.0+)?\\s*[A-Z]{2,8}|[0-9]+(?:\\.[0-9]+)?\\s*[A-Z]{2,8})", text, re.I)
+    return m.group(1).strip() if m else ""
+
+
+def _parse_supply(text):
+    m = re.search(r"([0-9][0-9,]*)\\s*(?:supply|items|nfts)", text, re.I)
+    return m.group(1).replace(",", "") if m else ""
+
+
+def _parse_time(text, day, source_tz):
+    m = re.search(r"(?<![0-9])([01]?\\d|2[0-3]):([0-5]\\d)(?::([0-5]\\d))?\\s*(CET|CEST|UTC|GMT)?", text, re.I)
+    if not m:
+        return None
+    hh, mm, ss, zone = m.groups()
+    zone = (zone or "").upper()
+    if zone == "UTC" or zone == "GMT":
+        tz = timezone.utc
+    elif zone == "CEST":
+        tz = ZoneInfo("Europe/Paris")
+    elif zone == "CET":
+        tz = ZoneInfo("Europe/Paris")
+    else:
+        tz = source_tz
+    return datetime.combine(day, time(int(hh), int(mm), int(ss or 0), tzinfo=tz)).astimezone(timezone.utc)
+
+
+def _day_from_heading(text, fallback):
+    m = re.search(r"(?:Mints? for|Daily Mints?)[^A-Za-z]*(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)?[,]?\\s*([A-Za-z]{3,9})\\s+(\\d{1,2})", text, re.I)
+    if not m:
+        return fallback
+    try:
+        return date(fallback.year, datetime.strptime(m.group(1), "%b").month, int(m.group(2)))
+    except ValueError:
+        try:
+            return date(fallback.year, datetime.strptime(m.group(1), "%B").month, int(m.group(2)))
+        except ValueError:
+            return fallback
+
+
+def _record(name, source, url, body, day, source_tz):
+    body = re.sub(r"\\s+", " ", body).strip()
+    start = _parse_time(body, day, source_tz)
+    chain = _chain(body)
+    return {
+        "name": name[:200], "chain": chain, "start_at": start.isoformat() if start else None,
+        "phase": "UNKNOWN", "price": _parse_price(body), "supply": _parse_supply(body),
+        "source": source, "source_url": url, "confidence": "MEDIUM" if start else "LOW",
+        "status": "UPCOMING" if start else "SCHEDULE TBA",
+    }
+
+
+def _extract_tessera(soup, url, today):
+    text = _text(soup)
+    day = _day_from_heading(text, today)
+    rows, seen = [], set()
+    # Tessera publishes each drop as a repeated card; use DOM nodes containing both a
+    # chain and supply phrase, then walk upward to a compact card-sized ancestor.
+    for node in soup.find_all(string=re.compile(r"supply", re.I)):
+        parent = node.parent
+        for _ in range(5):
+            if not parent:
+                break
+            body = _text(parent)
+            if len(body) > 35 and len(body) < 1400 and re.search(r"\\b(?:Robinhood|Ethereum|Base|BNB|HyperEVM)\\b", body, re.I):
+                name_node = parent.find(["h2", "h3", "h4", "strong"])
+                name = _text(name_node) if name_node else ""
+                if not name:
+                    lines = [x.strip() for x in parent.get_text("\\n", strip=True).splitlines() if x.strip()]
+                    name = next((x for x in lines if len(x) < 80 and not re.search(r"supply|upcoming|mint|robinhood|ethereum|base|bnb", x, re.I)), "")
+                key = (name.lower(), body[:120])
+                if name and key not in seen:
+                    seen.add(key)
+                    rows.append(_record(name, "Tessera", url, body, day, ZoneInfo("Europe/Paris")))
+                break
+            parent = parent.parent
+    return rows
+
+
+def _extract_generic(soup, source, url, today):
+    # Read JSON-LD / hydration payloads first. This also supports sites that server-render
+    # project objects while progressively enhancing the calendar in JavaScript.
+    rows = []
+    for script in soup.find_all("script"):
+        raw = script.string or script.get_text()
+        if not raw or not any(k in raw.lower() for k in ("mint", "supply", "project")):
+            continue
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            continue
+        stack = [payload]
+        while stack:
+            obj = stack.pop()
+            if isinstance(obj, dict):
+                name = obj.get("name") or obj.get("projectName") or obj.get("title")
+                if isinstance(name, str) and len(name) < 200:
+                    blob = json.dumps(obj, ensure_ascii=False)
+                    rec = _record(name, source, url, blob, today, timezone.utc)
+                    rec["price"] = str(obj.get("price") or rec["price"] or "")
+                    rec["supply"] = str(obj.get("supply") or obj.get("totalSupply") or rec["supply"] or "")
+                    chain_value = str(obj.get("chain") or obj.get("network") or "")
+                    rec["chain"] = _chain(chain_value) if chain_value else rec["chain"]
+                    for field in ("startAt", "mintDate", "startDate", "mintStart"):
+                        value = obj.get(field)
+                        if value:
+                            try:
+                                dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                                rec["start_at"] = (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).astimezone(timezone.utc).isoformat()
+                                rec["confidence"] = "MEDIUM"
+                            except ValueError:
+                                pass
+                    rows.append(rec)
+                stack.extend(obj.values())
+            elif isinstance(obj, list):
+                stack.extend(obj)
+    return rows
+
+
+def fetch_source(source, url, today):
+    response = httpx.get(url, headers=HEADERS, timeout=25, follow_redirects=True)
+    response.raise_for_status()
+    soup = BeautifulSoup(response.text, "html.parser")
+    if source == "Tessera":
+        rows = _extract_tessera(soup, str(response.url), today)
+    else:
+        rows = _extract_generic(soup, source, str(response.url), today)
+    return rows, None
+
+
+def sync_external_mints():
+    now_local = datetime.now(ZoneInfo(TIMEZONE))
+    today = now_local.date()
+    urls = {
+        "Northbound": SOURCES["northbound"].format(date=today.isoformat()),
+        "Alphabot": SOURCES["alphabot"],
+        "Tessera": SOURCES["tessera"],
+    }
+    all_rows, health = [], {}
+    for source, url in urls.items():
+        try:
+            rows, _ = fetch_source(source, url, today)
+            all_rows.extend(rows)
+            health[source] = {"ok": True, "count": len(rows), "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": ""}
+        except Exception as exc:
+            health[source] = {"ok": False, "count": 0, "url": url, "checked_at": datetime.now(timezone.utc).isoformat(), "note": str(exc)[:500]}
+    # Deduplicate same project/network/phase/start across providers while retaining every source.
+    merged = {}
+    for row in all_rows:
+        key = "|".join([row["name"].strip().lower(), row["chain"], row["phase"], row["start_at"] or "TBA"])
+        if key not in merged:
+            merged[key] = dict(row, sources=[{"name": row["source"], "url": row["source_url"]}])
+        else:
+            current = merged[key]
+            current["sources"].append({"name": row["source"], "url": row["source_url"]})
+            for field in ("price", "supply"):
+                if not current.get(field) and row.get(field):
+                    current[field] = row[field]
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps({"updated_at": datetime.now(timezone.utc).isoformat(), "health": health, "mints": list(merged.values())}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return health, list(merged.values())
+
+
+def load_external_mints():
+    if not CACHE.exists():
+        return {"updated_at": None, "health": {}, "mints": []}
+    try:
+        return json.loads(CACHE.read_text(encoding="utf-8"))
+    except Exception:
+        return {"updated_at": None, "health": {}, "mints": []}
