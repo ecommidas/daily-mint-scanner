@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlparse
 from types import SimpleNamespace
 
-from services.mint_sources import load_external_mints
+from services.mint_sources import load_external_mints, sync_external_mints
 
 import pandas as pd
 import streamlit as st
@@ -209,6 +209,7 @@ def run_dashboard():
                 address="", description="", image_url="", x_url="",
                 website_url=item.get("source_url", ""), mint_url="",
                 classification="EXTERNAL LISTING",
+                description=("Schedule conflict. Reported times: " + ", ".join(item.get("reported_times", []))) if item.get("schedule_conflict") else "",
             )
             external_stages.append(SimpleNamespace(
                 project=external_project, project_id="external:" + item.get("name", "") + ":" + item.get("chain", ""),
@@ -249,6 +250,10 @@ def run_dashboard():
 
         st.markdown(f"### {selected_date.strftime('%A, %d %B %Y')}")
         st.caption(f"Times shown in {TIMEZONE} (GMT+7). Cards combine on-chain records and external calendars, sorted by the nearest mint first.")
+        if st.button("Refresh external sources now"):
+            with st.spinner("Fetching Northbound, Alphabot and Tessera calendars..."):
+                sync_external_mints()
+            st.rerun()
         source_health = external_data.get("health", {})
         health_cols = st.columns(3)
         for col, source_name in zip(health_cols, ["Northbound", "Alphabot", "Tessera"]):
