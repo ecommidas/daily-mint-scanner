@@ -125,10 +125,7 @@ def _normalize(item: dict, chain_key: str, today: date, tz: ZoneInfo):
     x_url = _link(_first(item, "xUrl", "twitterUrl", "twitter", "twitter_url"))
     mint_url = _link(_first(item, "mintUrl", "mint_url", "claimUrl", "claim_url"))
     website_url = _link(_first(item, "websiteUrl", "website", "projectUrl", "project_url"))
-    opensea_url = _link(_first(item, "openseaUrl", "openSeaUrl"))
     explorer_url = _link(_first(item, "explorerUrl"))
-    if not mint_url:
-        mint_url = opensea_url
     status = str(_first(item, "status", default="UPCOMING"))
     phase = str(_first(item, "firstStageLabel", "stageLabel", "phase", default="UNKNOWN"))
     if item.get("soldOut"):
