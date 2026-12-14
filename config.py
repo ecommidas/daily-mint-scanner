@@ -15,6 +15,11 @@ CHAINS = {
     "bnb": {"name":"BNB Chain", "chain_id":56, "rpc":os.getenv("BNB_RPC_URL",""), "explorer":"https://bscscan.com"},
     "robinhood": {"name":"Robinhood Chain", "chain_id":4663, "rpc":os.getenv("ROBINHOOD_RPC_URL",""), "explorer":"https://explorer robinhood"},
     "hyperevm": {"name":"HyperEVM", "chain_id":999, "rpc":os.getenv("HYPEREVM_RPC_URL",""), "explorer":"https://hyperevmscan.io"},
-    "elysium": {"name":"Elysium", "chain_id":int(os.getenv("ELYSIUM_CHAIN_ID", "99901")), "rpc":os.getenv("ELYSIUM_RPC_URL",""), "explorer":""},
+    "elysium": {
+        "name": "Elysium",
+        "chain_id": int(os.getenv("ELYSIUM_CHAIN_ID", "99901")),
+        "rpc": os.getenv("ELYSIUM_RPC_URL", ""),
+        "explorer": ""
+        },
     "base": {"name":"Base", "chain_id":8453, "rpc":os.getenv("BASE_RPC_URL",""), "explorer":"https://basescan.org"},
 }

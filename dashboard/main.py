@@ -8,8 +8,7 @@ from database.models import Project, MintStage, ScanCheckpoint, ScanRun
 from config import TIMEZONE, CHAINS
 
 def run_dashboard():
-    st.set_page_config(page_title="NFT Mint Radar",layout="wide")
-    init_db()
+    st.set_page_config(page_title="NFT Mint Radar", layout="wide")
     st.title("NFT Mint Radar — V1")
     st.caption("On-chain contract discovery across configured EVM networks. Discovery does not equal a confirmed mint schedule.")
     with SessionLocal() as s:
