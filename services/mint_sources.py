@@ -251,7 +251,7 @@ def sync_external_mints():
     all_rows.sort(key=lambda row: row.get("source_priority", 99))
     merge_fields = ("price", "supply", "address", "x_url", "mint_url", "website_url", "image_url")
     for row in all_rows:
-        key = "|".join([row["name"].strip().lower(), row["chain"], row["phase"], row["start_at"] or "TBA"])
+        key = "|".join([row["name"].strip().lower(), row["chain"], row["start_at"] or "TBA"])
         if key not in merged:
             merged[key] = dict(row, sources=[{"name": row["source"], "url": row["source_url"]}])
         else:
@@ -268,7 +268,7 @@ def sync_external_mints():
     # suppress the countdown until a human/source check resolves it.
     conflict_groups = {}
     for row in merged.values():
-        group_key = "|".join([row["name"].strip().lower(), row["chain"], row["phase"]])
+        group_key = "|".join([row["name"].strip().lower(), row["chain"]])
         conflict_groups.setdefault(group_key, []).append(row)
     for group in conflict_groups.values():
         instants = {x.get("start_at") for x in group if x.get("start_at")}
